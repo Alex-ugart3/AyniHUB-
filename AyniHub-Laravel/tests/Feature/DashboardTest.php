@@ -37,7 +37,7 @@ class DashboardTest extends TestCase
         // Gestor: ve todo. Ventas = 6 + 10 (el cancelado no cuenta)
         $r = $this->actingAs(User::factory()->gestor()->create())->getJson('/panel/dashboard')->assertOk()
             ->assertJsonPath('kpi.orders', 3)->assertJsonPath('kpi.pending', 1)
-            ->assertJsonCount(14, 'sales_daily')->assertJsonStructure(['kpi', 'by_status', 'sales_daily', 'top_products', 'by_category']);
+            ->assertJsonCount(14, 'sales_daily')->assertJsonStructure(['kpi', 'by_status', 'sales_daily', 'top_products', 'by_producer']);
         $this->assertEquals(16, $r->json('kpi.sales'));
 
         // Productor: solo sus pedidos recibidos

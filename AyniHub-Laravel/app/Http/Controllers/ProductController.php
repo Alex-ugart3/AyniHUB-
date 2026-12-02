@@ -4,63 +4,104 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\ProductRequest;
 use App\Models\Product;
+use App\Models\ProductImage;
+use App\Services\ProductImageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-/**
- * CRUD de productos. La autorización se delega a ProductPolicy.
- */
+
 class ProductController extends Controller
 {
-    /** READ (lista): catálogo público, con filtro opcional por categoría. */
+    public function __construct(private ProductImageService $images)
+    {
+    }
+
+    
     public function index(Request $request): JsonResponse
     {
-        // Solo las columnas que usa el catálogo (menos datos por la red) y un tope de filas.
-        $query = Product::query()->select([
-            'id', 'user_id', 'category', 'name', 'producer_name', 'price', 'unit', 'location', 'description', 'image', 'created_at',
-        ]);
+        $query = Product::query()
+            ->with('user:id,verified_at')
+            ->select([
+                'id', 'user_id', 'category', 'name', 'producer_name', 'price', 'unit',
+                'location', 'latitude', 'longitude', 'description', 'image', 'created_at',
+            ]);
 
         if ($request->filled('category') && $request->category !== 'todos') {
-            $query->where('category', $request->category); // consulta parametrizada
+            $query->where('category', $request->category); 
         }
 
-        // El índice (category, created_at) acelera este filtro y orden.
+        
         return response()->json($query->latest()->limit(500)->get());
     }
 
-    /** READ (detalle): un producto. */
+   
     public function show(Product $product): JsonResponse
     {
-        return response()->json($product);
+        return response()->json($product->load(['images', 'user:id,verified_at']));
     }
 
-    /** CREATE: solo productor o gestor. */
+    
     public function store(ProductRequest $request): JsonResponse
     {
         $this->authorize('create', Product::class);
 
-        $data = $request->validated();
-        $data['user_id'] = $request->user()->id;
+        $user = $request->user();
+        $data = $request->safe()->except('images');
+        $data['user_id'] = $user->id;
+        $data['producer_name'] = $user->name;
+        $data['category'] = 'agricola';
 
-        return response()->json(Product::create($data), 201);
+        $product = DB::transaction(function () use ($data, $request) {
+            $product = Product::create($data);
+            $this->images->attach($product, $request->file('images', []));
+
+            return $product;
+        });
+
+        return response()->json($product->load('images'), 201);
     }
 
-    /** UPDATE: gestor o dueño del producto. */
+    
     public function update(ProductRequest $request, Product $product): JsonResponse
     {
         $this->authorize('update', $product);
 
-        $product->update($request->validated());
+        $files = $request->file('images', []);
+        if ($product->images()->count() + count($files) > (int) config('aynihub.max_images', 4)) {
+            return response()->json(['message' => __('Máximo :max fotos por producto.', ['max' => config('aynihub.max_images', 4)])], 422);
+        }
 
-        return response()->json($product->fresh());
+        $product->update($request->safe()->except('images'));
+        if ($files) {
+            $this->images->attach($product, $files);
+        }
+
+        return response()->json($product->fresh()->load('images'));
     }
 
-    /** DELETE: gestor o dueño del producto. */
+    
+    public function destroyImage(Product $product, ProductImage $image): JsonResponse
+    {
+        $this->authorize('update', $product);
+        abort_unless($image->product_id === $product->id, 404);
+
+        if ($product->images()->count() <= 1) {
+            return response()->json(['message' => __('El producto debe tener al menos una foto.')], 422);
+        }
+
+        $this->images->remove($product, $image);
+
+        return response()->json($product->fresh()->load('images'));
+    }
+
+    
     public function destroy(Product $product): JsonResponse
     {
         $this->authorize('delete', $product);
 
-        $product->delete();
+        $this->images->removeAll($product);
+        $product->delete(); 
 
         return response()->json(['message' => __('Producto eliminado.')]);
     }

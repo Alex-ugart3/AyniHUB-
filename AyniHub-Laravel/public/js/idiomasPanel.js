@@ -1,5 +1,3 @@
-/* Textos del panel, pedidos y mensajes, en español y quechua (runasimi, variedad cusqueña).
-   Revisar con un hablante nativo antes de presentar. Si falta una clave en quechua, se muestra en español. */
 Object.assign(AyniHub.data.i18n.es, {
   rol_comprador:'Comprador', rol_productor:'Productor', rol_gestor:'Gestor',
   nav_panel_gestor:'Panel de gestión', nav_panel_productor:'Pedidos recibidos', nav_panel_comprador:'Mis pedidos',
@@ -21,7 +19,8 @@ Object.assign(AyniHub.data.i18n.es, {
   e_generic:'Ocurrió un error.', e_forbidden:'Tu rol no tiene permiso para esta acción.', e_login:'Debes iniciar sesión.',
   s_myproducts:'Mis productos', s_avg:'Ticket promedio',
   c_daily:'Ventas de los últimos 14 días', c_status:'Pedidos por estado', c_top:'Productos más vendidos', c_category:'Ventas por categoría',
-  c_empty:'Aún no hay datos para mostrar.', cat_agricola:'Agrícola', cat_artesanal:'Artesanal',
+  c_empty:'Aún no hay datos para mostrar.', cat_agricola:'Agrícola',
+  catSearchL:'Buscar producto', catSearchPh:'Buscar producto, productor o lugar…', c_producer:'Montos por productor',
   panelNote:'Panel'
 });
 Object.assign(AyniHub.data.i18n.qu, {

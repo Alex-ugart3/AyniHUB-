@@ -4,10 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-/**
- * Validación del registro. El rol "gestor" NO se puede autoasignar:
- * lo crea un administrador (ver DatabaseSeeder).
- */
+
 class RegisterRequest extends FormRequest
 {
     public function authorize(): bool
@@ -17,7 +14,7 @@ class RegisterRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        // Normaliza antes de validar la unicidad (correos en minúscula).
+        
         if (is_string($this->contact)) {
             $this->merge(['contact' => \App\Models\User::normalizeContact($this->contact)]);
         }

@@ -1,2 +1,2 @@
 <?php
-// Artisan console routes.
+

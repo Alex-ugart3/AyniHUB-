@@ -4,18 +4,13 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-/**
- * Pedidos de compradores a productores.
- * Guarda una "foto" del producto (nombre, unidad, precio) para que el historial
- * no cambie si el productor edita o elimina el producto después.
- * Los índices compuestos aceleran las consultas del panel (por rol y estado).
- */
+
 return new class extends Migration
 {
     public function up(): void
     {
         if (Schema::hasTable('orders')) {
-            return; // ya existe (por ejemplo, creada en una versión anterior)
+            return; 
         }
 
         Schema::create('orders', function (Blueprint $table) {

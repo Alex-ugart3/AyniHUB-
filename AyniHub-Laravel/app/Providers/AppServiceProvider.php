@@ -5,13 +5,10 @@ namespace App\Providers;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
-/**
- * Proveedor principal de la aplicación.
- * Aquí se registran servicios globales; en AyniHub define el límite de
- * intentos de autenticación (protección contra fuerza bruta).
- */
+
 class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
@@ -21,8 +18,12 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        // Máximo 5 intentos por minuto por contacto + IP, y 20 por minuto por IP en total
-        // (frena también a quien prueba muchos correos distintos desde el mismo equipo).
+        
+        if (config('aynihub.force_https')) {
+            URL::forceScheme('https');
+        }
+
+        
         RateLimiter::for('auth', function (Request $request) {
             $respuesta = fn () => response()->json(
                 ['message' => __('Demasiados intentos. Espera un minuto e inténtalo de nuevo.')], 429
@@ -33,5 +34,8 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perMinute(20)->by($request->ip())->response($respuesta),
             ];
         });
+
+        
+        RateLimiter::for('chatbot', fn (Request $request) => Limit::perMinute(20)->by($request->ip()));
     }
 }

@@ -1,5 +1,14 @@
-# Permite abrir el proyecto desde http://localhost/AyniHub-Laravel con XAMPP (Apache)
+# Raíz del proyecto en hosting compartido / XAMPP:
+# todo se atiende desde /public, así .env, app/, vendor/, storage/ nunca quedan expuestos.
 <IfModule mod_rewrite.c>
     RewriteEngine On
+    # Evita el bucle: si la URL ya pasó por /public/, no se vuelve a reescribir.
+    RewriteCond %{REQUEST_URI} !/public/
     RewriteRule ^(.*)$ public/$1 [L]
 </IfModule>
+
+# Protección extra por si el reescrito fallara
+<FilesMatch "^\.(env|git|htaccess)|composer\.(json|lock)$|artisan$|phpunit\.xml$">
+    Require all denied
+</FilesMatch>
+Options -Indexes

@@ -10,20 +10,10 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/**
- * Panel y dashboard.
- *
- * Optimización de consultas (Eloquent):
- *  - Todos los totales se calculan en la base de datos (COUNT, SUM, GROUP BY),
- *    nunca cargando miles de modelos en memoria para sumarlos en PHP.
- *  - Los KPIs salen de UNA sola consulta con agregados condicionales.
- *  - Se seleccionan solo las columnas necesarias y se usan índices
- *    (user_id/status, producer_id/status, created_at).
- *  - withCount() evita el problema N+1 al contar pedidos y productos por usuario.
- */
+
 class PanelController extends Controller
 {
-    /** Resumen global (solo gestor): usuarios por rol, productos, pedidos por estado e ingresos. */
+  
     public function resumen(): JsonResponse
     {
         return response()->json([
@@ -34,11 +24,11 @@ class PanelController extends Controller
         ]);
     }
 
-    /** Lista de usuarios (solo gestor) con sus conteos, sin consultas N+1. */
+
     public function usuarios(): JsonResponse
     {
         $users = User::query()
-            ->select('id', 'name', 'contact', 'role', 'location', 'created_at')
+            ->select('id', 'name', 'contact', 'role', 'location', 'is_active', 'verified_at', 'created_at')
             ->withCount(['orders', 'products'])
             ->latest('id')
             ->limit(500)
@@ -47,17 +37,12 @@ class PanelController extends Controller
         return response()->json($users);
     }
 
-    /**
-     * Dashboard según el rol:
-     *  - gestor: toda la plataforma
-     *  - productor: pedidos recibidos de sus productos
-     *  - comprador: sus propias compras
-     */
+   
     public function dashboard(Request $request): JsonResponse
     {
         $user = $request->user();
 
-        // KPIs en una sola consulta (agregados condicionales; compatible con MySQL y SQLite).
+        
         $kpi = $this->scoped($user)
             ->selectRaw("COUNT(*) AS pedidos")
             ->selectRaw("COALESCE(SUM(CASE WHEN orders.status = 'pendiente' THEN 1 ELSE 0 END), 0) AS pendientes")
@@ -70,7 +55,7 @@ class PanelController extends Controller
             ->groupBy('orders.status')
             ->pluck('n', 'status');
 
-        // Ventas de los últimos 14 días (los días sin ventas se rellenan con 0).
+        
         $desde = now()->subDays(13)->startOfDay();
         $ventasDia = $this->scoped($user)
             ->where('orders.status', '<>', 'cancelado')
@@ -93,12 +78,15 @@ class PanelController extends Controller
             ->limit(5)
             ->get();
 
-        $porCategoria = $this->scoped($user)
-            ->join('products', 'products.id', '=', 'orders.product_id')
+       
+        $porProductor = $this->scoped($user)
+            ->join('users as productor', 'productor.id', '=', 'orders.producer_id')
             ->where('orders.status', '<>', 'cancelado')
-            ->select('products.category', DB::raw('SUM(orders.total) AS ventas'))
-            ->groupBy('products.category')
-            ->pluck('ventas', 'category');
+            ->select('productor.name', DB::raw('SUM(orders.total) AS ventas'))
+            ->groupBy('productor.id', 'productor.name')
+            ->orderByDesc('ventas')
+            ->limit(5)
+            ->get();
 
         $data = [
             'role' => $user->role,
@@ -111,7 +99,7 @@ class PanelController extends Controller
             'by_status'   => $porEstado,
             'sales_daily' => $dias,
             'top_products' => $top,
-            'by_category' => $porCategoria,
+            'by_producer' => $porProductor,
         ];
 
         if ($user->role === 'gestor') {
@@ -125,7 +113,7 @@ class PanelController extends Controller
         return response()->json($data);
     }
 
-    /** Limita la consulta de pedidos a lo que el rol puede ver. */
+   
     private function scoped(User $user): Builder
     {
         $query = Order::query();

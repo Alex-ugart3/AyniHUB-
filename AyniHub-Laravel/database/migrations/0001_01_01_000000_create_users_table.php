@@ -4,7 +4,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-/** Tabla de usuarios con rol (comprador, productor, gestor). */
+
 return new class extends Migration
 {
     public function up(): void
@@ -13,7 +13,7 @@ return new class extends Migration
             $table->id();
             $table->string('name');
             $table->string('email')->nullable()->unique();
-            $table->string('contact')->unique(); // correo o celular con el que ingresa
+            $table->string('contact')->unique(); 
             $table->string('password');
             $table->enum('role', ['comprador', 'productor', 'gestor'])->default('comprador');
             $table->string('location')->nullable();

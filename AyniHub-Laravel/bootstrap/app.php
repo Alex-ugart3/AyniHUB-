@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureActive;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetLocale;
@@ -14,10 +15,12 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Cabeceras de seguridad (CSP, X-Frame-Options, etc.) en todas las respuestas web.
+       
         $middleware->web(append: [SetLocale::class, SecurityHeaders::class]);
-        $middleware->alias(['role' => EnsureRole::class]);
-        // Si alguien sin sesión entra a una ruta protegida desde el navegador, va al login.
+        
+        $middleware->trustProxies(at: '*');
+        $middleware->alias(['role' => EnsureRole::class, 'active' => EnsureActive::class]);
+        
         $middleware->redirectGuestsTo('/#Login');
     })
     ->withExceptions(function (Exceptions $exceptions): void {

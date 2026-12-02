@@ -6,3 +6,7 @@
 /storage/framework/sessions/*
 /storage/framework/views/*
 /storage/logs/*
+/public/uploads/products/*
+!/public/uploads/products/.gitkeep
+/public/uploads/yape/*
+!/public/uploads/yape/.gitkeep

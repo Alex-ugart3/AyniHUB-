@@ -6,10 +6,7 @@ use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/**
- * Restringe una ruta a ciertos roles. Uso: ->middleware('role:productor,gestor')
- * Capa extra de seguridad sobre las Policies (el rol se verifica antes de entrar al controlador).
- */
+
 class EnsureRole
 {
     public function handle(Request $request, Closure $next, string ...$roles): Response

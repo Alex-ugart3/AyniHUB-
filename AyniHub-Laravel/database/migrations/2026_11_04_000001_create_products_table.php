@@ -12,7 +12,7 @@ return new class extends Migration
         Schema::create('products', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
-            $table->enum('category', ['agricola', 'artesanal'])->index(); // índice: filtro del catálogo
+            $table->enum('category', ['agricola'])->index(); // índice: filtro del catálogo
             $table->string('name');
             $table->string('producer_name');
             $table->decimal('price', 10, 2);

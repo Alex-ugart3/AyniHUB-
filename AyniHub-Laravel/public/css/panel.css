@@ -1,4 +1,3 @@
-/* panel.css — panel de pedidos y gestión */
 [hidden] { display: none !important; }
 .panel-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
 .stat-card { background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }

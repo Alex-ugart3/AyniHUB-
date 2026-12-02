@@ -6,18 +6,18 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\FakesPhotos;
 use Tests\TestCase;
 
 /** Pruebas de autenticación, autorización por rol y CRUD de productos. */
 class AyniHubTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, FakesPhotos;
 
     private function payload(array $over = []): array
     {
         return array_merge([
-            'category' => 'agricola', 'name' => 'Oca', 'producer_name' => 'Familia Mamani',
-            'price' => 2.5, 'unit' => 'kilo', 'location' => 'Feria dominical',
+            'name' => 'Oca', 'price' => 2.5, 'unit' => 'kilo', 'location' => 'Feria dominical',
         ], $over);
     }
 
@@ -108,7 +108,9 @@ class AyniHubTest extends TestCase
         $productor = User::factory()->productor()->create();
         $this->actingAs($productor);
 
-        $id = $this->postJson('/productos', $this->payload())->assertCreated()->json('id');
+        $id = $this->postJson('/productos', $this->payload(['images' => [$this->foto()]]))->assertCreated()
+            ->assertJsonPath('producer_name', $productor->name) // el productor sale de la cuenta, no del formulario
+            ->json('id');
         $this->getJson("/productos/$id")->assertOk()->assertJsonPath('name', 'Oca');
         $this->putJson("/productos/$id", $this->payload(['name' => 'Oca morada']))->assertOk();
         $this->assertDatabaseHas('products', ['id' => $id, 'name' => 'Oca morada']);
@@ -124,18 +126,23 @@ class AyniHubTest extends TestCase
         $this->actingAs($other)->deleteJson("/productos/{$product->id}")->assertForbidden();
     }
 
-    public function test_gestor_can_manage_any_product(): void
+    /** El administrador NO administra productos (lo hace cada productor). */
+    public function test_gestor_cannot_manage_products(): void
     {
         $product = Product::factory()->create();
-        $this->actingAs(User::factory()->gestor()->create())
-            ->deleteJson("/productos/{$product->id}")->assertOk();
+        $admin = User::factory()->gestor()->create();
+
+        $this->actingAs($admin)->postJson('/productos', $this->payload(['images' => [$this->foto()]]))->assertForbidden();
+        $this->actingAs($admin)->putJson("/productos/{$product->id}", $this->payload())->assertForbidden();
+        $this->actingAs($admin)->deleteJson("/productos/{$product->id}")->assertForbidden();
+        $this->assertDatabaseHas('products', ['id' => $product->id]);
     }
 
     public function test_invalid_product_data_rejected(): void
     {
         $this->actingAs(User::factory()->productor()->create())
-            ->postJson('/productos', $this->payload(['price' => -5, 'category' => 'otra']))
-            ->assertStatus(422)->assertJsonValidationErrors(['price', 'category']);
+            ->postJson('/productos', $this->payload(['price' => -5]))
+            ->assertStatus(422)->assertJsonValidationErrors(['price', 'images']);
     }
 
     public function test_xss_payload_is_escaped_in_html(): void
@@ -146,9 +153,28 @@ class AyniHubTest extends TestCase
 
     public function test_category_filter(): void
     {
-        Product::factory()->create(['category' => 'artesanal', 'name' => 'Chalina']);
-        Product::factory()->create(['category' => 'agricola', 'name' => 'Papa']);
-        $this->getJson('/productos?category=artesanal')->assertOk()->assertJsonCount(1);
+        Product::factory()->count(2)->create(['category' => 'agricola']);
+        $this->getJson('/productos?category=agricola')->assertOk()->assertJsonCount(2);
+        $this->getJson('/productos?category=artesanal')->assertOk()->assertJsonCount(0);
+    }
+
+    public function test_artesanal_category_is_no_longer_accepted(): void
+    {
+        $this->actingAs(User::factory()->productor()->create())
+            ->postJson('/productos', $this->payload(['category' => 'artesanal', 'images' => [$this->foto()]]))
+            ->assertCreated()->assertJsonPath('category', 'agricola'); // la categoría ya no se elige: siempre agrícola
+    }
+
+    public function test_seeder_adds_quinoa_with_requested_prices(): void
+    {
+        $this->seed();
+
+        $this->assertDatabaseHas('products', ['name' => 'Quinua 1 kg', 'price' => 16.00, 'unit' => 'kilo', 'image' => 'images/quinua-grano.jpg']);
+        $this->assertDatabaseHas('products', ['name' => 'Quinua 5 kilos', 'price' => 52.00, 'image' => 'images/quinua-bolsa.jpg']);
+        $this->assertDatabaseMissing('products', ['category' => 'artesanal']);
+        foreach (['quinua-campo.jpg', 'quinua-grano.jpg', 'quinua-bolsa.jpg'] as $img) {
+            $this->assertFileExists(public_path("images/$img"));
+        }
     }
 
     // ---------- Pedidos y panel del gestor ----------
@@ -166,7 +192,7 @@ class AyniHubTest extends TestCase
     {
         $product = Product::factory()->create(['price' => 2.50]);
         $this->actingAs(User::factory()->create())
-            ->postJson('/pedidos', ['product_id' => $product->id, 'quantity' => 4, 'total' => 1])
+            ->postJson('/pedidos', ['product_id' => $product->id, 'quantity' => 4, 'total' => 1, 'delivery_method' => 'recojo', 'payment_method' => 'yape'])
             ->assertCreated()->assertJsonPath('total', '10.00')->assertJsonPath('status', 'pendiente');
     }
 
@@ -214,11 +240,13 @@ class AyniHubTest extends TestCase
         $this->actingAs($ana)->patchJson("/pedidos/{$order->id}/estado", ['status' => 'cancelado'])->assertOk();
     }
 
-    public function test_gestor_can_change_any_order_status(): void
+    /** El administrador solo consulta los pedidos: no puede modificarlos. */
+    public function test_gestor_cannot_change_order_status(): void
     {
-        $order = $this->pedido(User::factory()->create(), Product::factory()->create(), 'entregado');
+        $order = $this->pedido(User::factory()->create(), Product::factory()->create(), 'pendiente');
         $this->actingAs(User::factory()->gestor()->create())
-            ->patchJson("/pedidos/{$order->id}/estado", ['status' => 'pendiente'])->assertOk();
+            ->patchJson("/pedidos/{$order->id}/estado", ['status' => 'cancelado'])->assertForbidden();
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'pendiente']);
     }
 
     public function test_panel_is_only_for_gestor(): void

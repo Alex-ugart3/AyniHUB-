@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Concerns\FakesPhotos;
 use Tests\TestCase;
 
 /**
@@ -17,7 +18,7 @@ use Tests\TestCase;
  */
 class SecurityTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, FakesPhotos;
 
     /** SQL Injection en el filtro del catálogo: se trata como texto, no como SQL. */
     public function test_sql_injection_in_category_filter_is_harmless(): void
@@ -58,11 +59,12 @@ class SecurityTest extends TestCase
         $productor = User::factory()->productor()->create();
         $otro = User::factory()->productor()->create();
         $id = $this->actingAs($productor)->postJson('/productos', [
-            'category' => 'agricola', 'name' => 'Maíz', 'producer_name' => 'Familia X', 'price' => 3, 'unit' => 'kilo',
-            'location' => 'Feria', 'user_id' => $otro->id,
+            'name' => 'Maíz', 'producer_name' => 'Suplantado', 'price' => 3, 'unit' => 'kilo',
+            'location' => 'Feria', 'user_id' => $otro->id, 'images' => [$this->foto()],
         ])->assertCreated()->json('id');
 
-        $this->assertDatabaseHas('products', ['id' => $id, 'user_id' => $productor->id]); // se ignoró user_id enviado
+        // Se ignoraron user_id y producer_name enviados: salen de la sesión.
+        $this->assertDatabaseHas('products', ['id' => $id, 'user_id' => $productor->id, 'producer_name' => $productor->name]);
     }
 
     /** Manipulación de precios: el total lo calcula el servidor, no el navegador. */
@@ -71,7 +73,7 @@ class SecurityTest extends TestCase
         $product = Product::factory()->create(['price' => 5]);
 
         $this->actingAs(User::factory()->create())
-            ->postJson('/pedidos', ['product_id' => $product->id, 'quantity' => 3, 'total' => 0.01, 'unit_price' => 0.01, 'status' => 'entregado'])
+            ->postJson('/pedidos', ['product_id' => $product->id, 'quantity' => 3, 'total' => 0.01, 'unit_price' => 0.01, 'status' => 'entregado', 'delivery_method' => 'recojo', 'payment_method' => 'yape'])
             ->assertCreated()
             ->assertJsonPath('total', '15.00')
             ->assertJsonPath('status', 'pendiente');
@@ -96,7 +98,7 @@ class SecurityTest extends TestCase
 
         $this->actingAs($comprador)->getJson('/panel/usuarios')->assertForbidden();
         $this->actingAs($comprador)->getJson('/panel/resumen')->assertForbidden();
-        $this->actingAs($comprador)->postJson('/productos', ['category' => 'agricola', 'name' => 'Hack', 'producer_name' => 'x', 'price' => 1, 'unit' => 'kilo', 'location' => 'x'])->assertForbidden();
+        $this->actingAs($comprador)->postJson('/productos', ['name' => 'Hack', 'price' => 1, 'unit' => 'kilo', 'location' => 'xxx'])->assertForbidden();
     }
 
     /** Fuerza bruta: tras 5 intentos fallidos el login se bloquea (429). */
@@ -144,7 +146,7 @@ class SecurityTest extends TestCase
         $comprador = User::factory()->create();
 
         foreach ([0, -5, 100000, 'abc'] as $cantidad) {
-            $this->actingAs($comprador)->postJson('/pedidos', ['product_id' => $product->id, 'quantity' => $cantidad])->assertStatus(422);
+            $this->actingAs($comprador)->postJson('/pedidos', ['product_id' => $product->id, 'quantity' => $cantidad, 'delivery_method' => 'recojo', 'payment_method' => 'yape'])->assertStatus(422);
         }
     }
 

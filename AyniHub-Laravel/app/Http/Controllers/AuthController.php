@@ -13,7 +13,7 @@ use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
-    /** Registra un usuario (solo comprador o productor) e inicia su sesión. */
+    
     public function register(RegisterRequest $request): JsonResponse
     {
         $data = $request->validated();
@@ -38,13 +38,7 @@ class AuthController extends Controller
         ], 201);
     }
 
-    /**
-     * Valida contacto + contraseña y luego el rol elegido.
-     * - Usuario inexistente o contraseña mala: mismo error genérico (no revela qué falló).
-     * - Siempre se ejecuta Hash::check (aunque el usuario no exista) para que el tiempo
-     *   de respuesta no permita adivinar qué correos están registrados.
-     * - El rol solo se contrasta DESPUÉS de verificar la contraseña.
-     */
+    
     public function login(LoginRequest $request): JsonResponse
     {
         $data = $request->validated();
@@ -62,6 +56,10 @@ class AuthController extends Controller
             throw ValidationException::withMessages([
                 'role' => __('Esta cuenta no pertenece al rol «:rol». Elige el rol correcto.', ['rol' => ucfirst($data['role'])]),
             ]);
+        }
+
+        if (! $user->is_active) {
+            throw ValidationException::withMessages(['password' => __('Tu cuenta está suspendida. Contacta al administrador.')]);
         }
 
         Auth::login($user);

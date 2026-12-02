@@ -14,7 +14,6 @@
     BASE = $('meta[name="base-url"]').content;
   let user = window.AYNI_USER || null,
     selectedRole = { login: "comprador", reg: "comprador" },
-    category = "todos",
     slide = 0;
   let lang = "es";
   try { lang = localStorage.getItem("ayni_lang") || "es"; } catch (e) {}
@@ -36,7 +35,9 @@
       method,
       headers: { Accept: "application/json", "X-CSRF-TOKEN": csrf, "X-Lang": lang },
     };
-    if (data) {
+    if (data instanceof FormData) {
+      opts.body = data; // el navegador pone el Content-Type con su boundary
+    } else if (data) {
       opts.headers["Content-Type"] = "application/json";
       opts.body = JSON.stringify(data);
     }
@@ -60,7 +61,7 @@
     $("#navLogin").hidden = !!user;
     $("#navRegister").hidden = !!user;
     $("#btnLogout").hidden = !user;
-    $("#btnNuevoProducto").hidden = !user || user.role === "comprador";
+    $("#btnNuevoProducto").hidden = !user || user.role !== "productor"; // solo el productor publica
     const nav = $("#navPanel");
     nav.hidden = !user;
     if (user)
@@ -70,7 +71,6 @@
     const valid = [
       "Inicio",
       "Entrevista",
-      "ComoFunciona",
       "Catalogo",
       "Login",
       "Registro",
@@ -126,56 +126,55 @@
     if (user && location.hash === "#Panel") loadPanel().catch(() => {});
   }
   let productsById = {};
+  let allProducts = [];
+  /** Minúsculas y sin tildes, para buscar "quinua" o "Quínua" igual. */
+  const norm = (x) => String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  /** Filtra el catálogo en el navegador por nombre, productor o lugar. */
+  function applyCatalogFilter() {
+    const q = norm($("#catSearch")?.value.trim());
+    renderProducts(
+      q ? allProducts.filter((p) => norm(p.name + " " + p.producer_name + " " + p.location).includes(q)) : allProducts,
+    );
+  }
   function renderProducts(list) {
     productsById = Object.fromEntries(list.map((p) => [p.id, p]));
     const grid = $("#catGrid");
-    grid.innerHTML = "";
+    grid.replaceChildren();
     if (!list.length) {
-      grid.innerHTML = "";
       grid.append(el("p", t("sinProductos"), "empty-msg"));
       return;
     }
     list.forEach((p) => {
-      const card = document.createElement("article");
-      card.className = "prod-card show";
+      const card = el("article", null, "prod-card show");
       card.dataset.category = p.category;
+      // Foto (portada): al hacer clic o Enter se abre la ficha con galería y mapa.
+      const wrap = el("div", null, "prod-img-wrap js-detail");
+      wrap.dataset.id = p.id;
+      wrap.tabIndex = 0;
+      wrap.setAttribute("role", "button");
+      wrap.setAttribute("aria-label", t("verDetalle") + ": " + p.name);
       const image = document.createElement("img");
       image.src = BASE + "/" + (p.image || "images/papa1.jpg");
       image.alt = p.name;
       image.loading = "lazy";
-      const wrap = document.createElement("div");
-      wrap.className = "prod-img-wrap";
       wrap.append(image);
-      const h = document.createElement("h3");
-      h.textContent = p.name;
-      const producer = document.createElement("p");
-      producer.className = "who";
-      producer.textContent = p.producer_name;
-      const loc = document.createElement("p");
-      loc.className = "loc";
-      loc.textContent = "📍 " + p.location;
-      const price = document.createElement("p");
-      price.className = "price";
-      price.textContent = "S/ " + Number(p.price).toFixed(2) + " / " + t("u_" + p.unit);
-      card.append(wrap, h, producer, loc, price);
+      const who = el("p", p.producer_name, "who");
+      if (p.user?.verified_at) who.append(el("span", "✔ " + t("verificado"), "badge-verif"));
+      const loc = el("p", "📍 " + p.location, "loc");
+      const price = el("p", "S/ " + Number(p.price).toFixed(2) + " / " + t("u_" + p.unit), "price");
+      card.append(wrap, el("h3", p.name), who, loc, price);
+      const actions = el("div", null, "card-actions");
+      actions.append(actionButton(t("verDetalle"), "js-detail", p.id));
       if (user && user.role === "comprador") {
         const buy = actionButton(t("pedir"), "js-order", p.id);
         buy.classList.replace("btn-ghost", "btn-primary");
-        card.append(buy);
+        actions.append(buy);
       }
-      if (
-        user &&
-        (user.role === "gestor" ||
-          (user.role === "productor" && Number(p.user_id) === Number(user.id)))
-      ) {
-        const actions = document.createElement("div");
-        actions.className = "card-actions";
-        actions.append(
-          actionButton(t("editar"), "js-edit", p.id),
-          actionButton(t("eliminar"), "js-delete", p.id),
-        );
-        card.append(actions);
+      // Solo el productor dueño edita o elimina (el administrador no administra productos).
+      if (user && user.role === "productor" && Number(p.user_id) === Number(user.id)) {
+        actions.append(actionButton(t("editar"), "js-edit", p.id), actionButton(t("eliminar"), "js-delete", p.id));
       }
+      card.append(actions);
       grid.append(card);
     });
   }
@@ -188,13 +187,8 @@
     return b;
   }
   async function loadProducts() {
-    const list = await request(
-      "/productos" +
-        (category !== "todos"
-          ? "?category=" + encodeURIComponent(category)
-          : ""),
-    );
-    renderProducts(list);
+    allProducts = await request("/productos");
+    applyCatalogFilter();
   }
   function roleButtons() {
     $$("[data-role]").forEach((b) =>
@@ -280,87 +274,33 @@
       }
     });
   }
-  function openProductForm(p = null) {
-    if (!user || !["productor", "gestor"].includes(user.role)) {
-      toast(t("toastLoginProd"));
-      location.hash = "#Login";
-      return;
-    }
-    const f = $("#formProducto");
-    f.reset();
-    $("#fpId").value = p?.id || "";
-    if (p) {
-      $("#fpNombre").value = p.name;
-      $("#fpCat").value = p.category;
-      $("#fpProductor").value = p.producer_name;
-      $("#fpPrecio").value = p.price;
-      $("#fpUnidad").value = p.unit;
-      $("#fpUbicacion").value = p.location;
-      $("#fpDesc").value = p.description || "";
-    } else {
-      $("#fpProductor").value = user.name;
-      $("#fpUbicacion").value = user.location || "";
-    }
-    $("#fpTitulo").textContent = p ? t("editFormTitle") : t("addProdTitle");
-    f.hidden = false;
-    $("#fpNombre").focus();
-  }
+  /** El formulario, la ficha y el pedido están en productos.js (window.AyniProductos). */
   async function initProducts() {
-    $$("[data-cat]").forEach((b) =>
-      b.addEventListener("click", async () => {
-        category = b.dataset.cat;
-        $$(".cat-tab[data-cat]").forEach((x) =>
-          x.setAttribute("aria-pressed", String(x === b)),
-        );
-        await loadProducts();
-      }),
-    );
-    $("#btnNuevoProducto").addEventListener("click", () => openProductForm());
-    $("#btnCancelarProducto").addEventListener(
-      "click",
-      () => ($("#formProducto").hidden = true),
-    );
-    $("#formProducto").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const id = $("#fpId").value;
-      const data = {
-        name: $("#fpNombre").value.trim(),
-        category: $("#fpCat").value,
-        producer_name: $("#fpProductor").value.trim(),
-        price: $("#fpPrecio").value,
-        unit: $("#fpUnidad").value,
-        location: $("#fpUbicacion").value.trim(),
-        description: $("#fpDesc").value.trim(),
-      };
+    $("#catSearch").addEventListener("input", applyCatalogFilter);
+    $("#btnNuevoProducto").addEventListener("click", () => window.AyniProductos.openForm());
+    const grid = $("#catGrid");
+    grid.addEventListener("click", async (e) => {
+      const id = e.target.closest("[data-id]")?.dataset.id;
+      if (!id) return;
       try {
-        await request(
-          id ? "/productos/" + id : "/productos",
-          id ? "PUT" : "POST",
-          data,
-        );
-        $("#formProducto").hidden = true;
-        await loadProducts();
-        toast(id ? t("toastActualizado") : t("toastGuardado"));
-      } catch (err) {
-        showError($("#formProducto"), err.message);
-      }
-    });
-    $("#catGrid").addEventListener("click", async (e) => {
-      const order = e.target.closest(".js-order");
-      if (order) return placeOrder(order.dataset.id);
-      const edit = e.target.closest(".js-edit"),
-        del = e.target.closest(".js-delete");
-      if (edit) {
-        openProductForm(await request("/productos/" + edit.dataset.id));
-      }
-      if (del && confirm(t("confirmEliminar"))) {
-        try {
-          await request("/productos/" + del.dataset.id, "DELETE");
+        if (e.target.closest(".js-order")) return window.AyniProductos.openOrder(await request("/productos/" + id));
+        if (e.target.closest(".js-edit")) return window.AyniProductos.openForm(await request("/productos/" + id));
+        if (e.target.closest(".js-detail")) return window.AyniProductos.openDetail(await request("/productos/" + id));
+        if (e.target.closest(".js-delete") && confirm(t("confirmEliminar"))) {
+          await request("/productos/" + id, "DELETE");
           await loadProducts();
           toast(t("toastEliminado"));
-        } catch (err) {
-          toast(err.message);
         }
+      } catch (err) {
+        toast(err.message);
+      }
+    });
+    // Teclado: Enter o Espacio sobre la foto abre la ficha.
+    grid.addEventListener("keydown", async (e) => {
+      const wrap = e.target.closest(".prod-img-wrap");
+      if (wrap && (e.key === "Enter" || e.key === " ")) {
+        e.preventDefault();
+        try { window.AyniProductos.openDetail(await request("/productos/" + wrap.dataset.id)); } catch (err) { toast(err.message); }
       }
     });
   }
@@ -379,24 +319,8 @@
   const money = (v) => "S/ " + Number(v).toFixed(2);
   const fdate = (d) => new Date(d).toLocaleDateString("es-PE", { day: "2-digit", month: "short", year: "numeric" });
 
-  async function placeOrder(id) {
-    const p = productsById[id];
-    if (!p) return;
-    const raw = prompt(t("askQty", { name: p.name, unit: t("u_" + p.unit) }), "1");
-    if (raw === null) return;
-    const quantity = parseInt(raw, 10);
-    if (!Number.isInteger(quantity) || quantity < 1) return toast(t("errQty"));
-    try {
-      await request("/pedidos", "POST", { product_id: Number(id), quantity });
-      toast(t("toastOrder"));
-      location.hash = "#Panel";
-    } catch (err) {
-      toast(err.message);
-    }
-  }
-
   function allowedStatuses(o) {
-    if (user.role === "gestor") return KEYS;
+    if (user.role === "gestor") return []; // el administrador solo consulta los pedidos
     if (FINAL.includes(o.status)) return [];
     if (user.role === "productor") return ["confirmado", "enviado", "entregado", "cancelado"];
     return o.status === "pendiente" ? ["cancelado"] : [];
@@ -435,6 +359,9 @@
       tr.append(el("td", o.id), el("td", fdate(o.created_at)));
       const prod = el("td", o.product_name);
       prod.append(el("small", money(o.unit_price) + " / " + o.unit));
+      prod.append(el("small", t("dl_" + o.delivery_method) + " · " + t("pay_" + o.payment_method) + (o.delivery_date ? " · " + o.delivery_date : "")));
+      if (o.delivery_address) prod.append(el("small", "📍 " + o.delivery_address));
+      if (o.note) prod.append(el("small", "“" + o.note + "”"));
       tr.append(prod, el("td", o.quantity), el("td", money(o.total)));
       const who = user.role === "comprador" ? o.producer?.name || "—" : o.user?.name || "—";
       const whoTd = el("td", who);
@@ -476,15 +403,75 @@
   function renderUsers(list) {
     const box = $("#panelTable");
     box.replaceChildren();
-    const tbl = table(["#", t("thName"), t("thContact"), t("thRole"), t("thLocation"), t("thRegistered")]);
+    const tbl = table(["#", t("thName"), t("thContact"), t("thRole"), t("thLocation"), t("thStatus"), t("thAction")]);
     const body = el("tbody");
     list.forEach((u) => {
       const tr = el("tr");
-      tr.append(el("td", u.id), el("td", u.name), el("td", u.contact), el("td", t("rol_" + u.role)), el("td", u.location || "—"), el("td", fdate(u.created_at)));
+      const name = el("td", u.name);
+      if (u.verified_at) name.append(el("small", "✔ " + t("verificado")));
+      const status = el("td");
+      status.append(el("span", u.is_active ? t("u_activa") : t("u_suspendida"), "st-badge " + (u.is_active ? "entregado" : "cancelado")));
+      tr.append(el("td", u.id), name, el("td", u.contact), el("td", t("rol_" + u.role)), el("td", u.location || "—"), status);
+      const act = el("td");
+      if (u.role !== "gestor") {
+        const toggle = el("button", u.is_active ? t("suspender") : t("reactivar"), "btn btn-ghost btn-small");
+        toggle.type = "button";
+        toggle.addEventListener("click", () => adminAction(u, "estado", { active: !u.is_active }, u.is_active ? t("confirmSuspend") : null));
+        act.append(toggle);
+        if (u.role === "productor") {
+          const ver = el("button", u.verified_at ? t("quitarVerif") : t("verificar"), "btn btn-ghost btn-small");
+          ver.type = "button";
+          ver.addEventListener("click", () => adminAction(u, "verificacion", { verified: !u.verified_at }));
+          act.append(ver);
+        }
+      } else act.append("—");
+      tr.append(act);
       body.append(tr);
     });
     tbl.append(body);
     box.append(tbl);
+  }
+
+  /** Acciones del administrador sobre cuentas: suspender/reactivar y verificar productores. */
+  async function adminAction(u, path, payload, confirmMsg) {
+    if (confirmMsg && !confirm(confirmMsg)) return;
+    try {
+      await request(`/admin/usuarios/${u.id}/${path}`, "PATCH", payload);
+      toast(t("toastAdmin"));
+      renderUsers(await request("/panel/usuarios"));
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
+  /** Reportes (solo lectura): descarga de pedidos en CSV con filtros. */
+  function renderReports() {
+    const box = $("#panelTable");
+    box.replaceChildren();
+    const form = el("form", null, "report-form");
+    const field = (label, input) => {
+      const w = el("div", null, "field");
+      const l = el("label", label);
+      l.htmlFor = input.id;
+      w.append(l, input);
+      return w;
+    };
+    const from = el("input"); from.type = "date"; from.id = "repFrom";
+    const to = el("input"); to.type = "date"; to.id = "repTo";
+    const st = el("select"); st.id = "repStatus";
+    [["", t("pAllStates")], ...KEYS.map((k) => [k, STATUS[k]])].forEach(([v, l]) => { const o = el("option", l); o.value = v; st.append(o); });
+    const btn = el("button", "⬇ " + t("repDownload"), "btn btn-primary");
+    btn.type = "submit";
+    form.append(el("p", t("repHelp"), "report-help"), field(t("repFrom"), from), field(t("repTo"), to), field(t("thStatus"), st), btn);
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const q = new URLSearchParams();
+      if (from.value) q.set("from", from.value);
+      if (to.value) q.set("to", to.value);
+      if (st.value) q.set("status", st.value);
+      window.location.href = BASE + "/admin/reportes/pedidos.csv" + (q.toString() ? "?" + q : "");
+    });
+    box.append(form);
   }
 
   async function loadOrders() {
@@ -577,8 +564,8 @@
     );
     charts.append(
       chartBars(
-        t("c_category"),
-        Object.entries(d.by_category).map(([c, v]) => ({ label: t("cat_" + c), value: Number(v) })),
+        t("c_producer"),
+        d.by_producer.map((x) => ({ label: x.name, value: Number(x.ventas) })),
         money
       )
     );
@@ -587,13 +574,16 @@
     const gestor = user.role === "gestor";
     $("#h-panel").textContent = t("panelH_" + user.role);
     $("#panelSub").textContent = t("panelSub_" + user.role);
+    window.AyniYape?.mountBox(); // QR de Yape (solo se muestra al productor)
     $("#tabUsuarios").hidden = !gestor;
-    $("#linkProductos").hidden = !gestor;
+    $("#tabReportes").hidden = !gestor;
     if (!gestor) panelTab = "pedidos";
-    $("#orderFilter").hidden = panelTab !== "pedidos";
-    if (panelTab === "pedidos") loadStats().catch((e) => toast(e.message));
-    $("#dashCharts").hidden = $("#panelStats").hidden = $("#dashTableTitle").hidden = panelTab !== "pedidos";
+    const dash = panelTab === "pedidos";
+    $("#orderFilter").hidden = !dash;
+    $("#dashCharts").hidden = $("#panelStats").hidden = $("#dashTableTitle").hidden = !dash;
+    if (dash) loadStats().catch((e) => toast(e.message));
     if (panelTab === "usuarios") renderUsers(await request("/panel/usuarios"));
+    else if (panelTab === "reportes") renderReports();
     else await loadOrders();
   }
   function initPanel() {
@@ -628,7 +618,7 @@
     $$("#heroCarousel .dot").forEach((b) =>
       b.addEventListener("click", () => setSlide(Number(b.dataset.slide))),
     );
-    setInterval(() => setSlide((slide + 1) % 3), 4500);
+    setInterval(() => setSlide((slide + 1) % ($$("#heroCarousel .carousel-img").length || 1)), 4500);
   }
   function setSlide(i) {
     slide = i;
@@ -639,6 +629,13 @@
       x.classList.toggle("active", k === i),
     );
   }
+  /** Utilidades compartidas con productos.js (formulario, ficha y pedido). */
+  window.AyniApp = {
+    BASE, request, toast, t, el, money, showError,
+    getUser: () => user,
+    reloadProducts: () => loadProducts(),
+    goPanel: () => { location.hash = "#Panel"; },
+  };
   document.addEventListener("DOMContentLoaded", async () => {
     updateUserUI();
     initVisual();

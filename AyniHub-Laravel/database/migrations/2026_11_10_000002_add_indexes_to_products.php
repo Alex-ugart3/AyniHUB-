@@ -4,7 +4,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-/** Índice compuesto para el catálogo: filtro por categoría + orden por fecha. */
+
 return new class extends Migration
 {
     public function up(): void

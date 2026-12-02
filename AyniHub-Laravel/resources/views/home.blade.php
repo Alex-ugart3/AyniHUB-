@@ -5,11 +5,8 @@
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <meta name="base-url" content="{{ rtrim(url('/'), '/') }}">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="Ayni Hub: plataforma de comercio justo para productores y tejedoras de Chinchero, Cusco.">
+<meta name="description" content="Ayni Hub: plataforma de comercio justo para productores de Chinchero, Cusco.">
 <title>Ayni Hub — Chinchero</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ asset('css/variables.css') }}">
 <link rel="stylesheet" href="{{ asset('css/base.css') }}">
 <link rel="stylesheet" href="{{ asset('css/estructura.css') }}">
@@ -17,8 +14,11 @@
 <link rel="stylesheet" href="{{ asset('css/formularios.css') }}">
 <link rel="stylesheet" href="{{ asset('css/adaptable.css') }}">
 <link rel="stylesheet" href="{{ asset('css/panel.css') }}">
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ asset('vendor/leaflet/leaflet.css') }}">
+<link rel="stylesheet" href="{{ asset('css/productos.css') }}">
+<link rel="stylesheet" href="{{ asset('css/chatbot.css') }}">
 <link rel="stylesheet" href="{{ asset('css/tema.css') }}">
+<link rel="stylesheet" href="{{ asset('css/estudiante.css') }}">
 </head>
 <body>
 <a class="skip-link" href="#contenido" data-i18n="skip">Saltar al contenido</a>
@@ -28,7 +28,7 @@
   <nav class="nav-inner" aria-label="Principal">
     <a class="logo" href="#Inicio"><span class="logo-dot" aria-hidden="true"></span><span data-i18n="brand">Ayni Hub</span></a>
     <button type="button" class="btn btn-ghost menu-toggle" id="menuToggle" aria-expanded="false" aria-controls="navLinks" data-i18n="menu">Menú</button>
-    <div class="nav-links" id="navLinks"><a href="#Inicio" data-route="Inicio" data-i18n="navInicio">Inicio</a><a href="#Entrevista" data-route="Entrevista" data-i18n="navEntrevista">Entrevista y paisaje</a><a href="#ComoFunciona" data-route="ComoFunciona" data-i18n="nav2">Cómo funciona</a><a href="#Catalogo" data-route="Catalogo" data-i18n="nav3">Catálogo</a><a href="#Panel" data-route="Panel" id="navPanel" {{ auth()->check() ? '' : 'hidden' }}>Mis pedidos</a></div>
+    <div class="nav-links" id="navLinks"><a href="#Inicio" data-route="Inicio" data-i18n="navInicio">Inicio</a><a href="#Entrevista" data-route="Entrevista" data-i18n="navEntrevista">Entrevista y paisaje</a><a href="#Catalogo" data-route="Catalogo" data-i18n="nav3">Catálogo</a><a href="#Panel" data-route="Panel" id="navPanel" {{ auth()->check() ? '' : 'hidden' }}>Mis pedidos</a></div>
     <div class="nav-actions">
       <span class="user-pill" id="userPill" role="status" style="{{ auth()->check() ? 'display:inline-flex' : 'display:none' }}">{{ auth()->user()?->name }}{{ auth()->check() ? ' · ' . ucfirst(auth()->user()->role) : '' }}</span>
       <div class="lang-toggle" role="group" aria-label="Idioma / Simi">
@@ -48,9 +48,10 @@
     <div class="wrap hero-grid">
       <div>
         <h1 id="h-hero" data-i18n="heroTitle">Comercio justo,<br><span class="accent">sin intermediarios.</span></h1>
-        <p class="lede" data-i18n="heroLede">Ayni Hub conecta a productores y tejedoras de Chinchero directamente con compradores y turismo, con ubicación, trazabilidad y pagos por Yape o Plin.</p>
+        <p class="lede" data-i18n="heroLede">Ayni Hub conecta a productores de Chinchero directamente con compradores y turismo, con ubicación, trazabilidad y pagos por Yape o Plin.</p>
         <div class="hero-cta">
           <a class="btn btn-primary" href="#Catalogo" data-i18n="heroCta1">Ver catálogo</a>
+          <button type="button" class="btn btn-ghost" data-open-chat data-i18n="heroCta2">Hablar con el asistente</button>
         </div>
         <dl class="stat-row">
           <div class="stat"><dt class="num">180+</dt><dd class="label" style="margin:2px 0 0" data-i18n="stat1">Familias productoras</dd></div>
@@ -62,10 +63,12 @@
         <img class="carousel-img show" src="{{ asset('images/portada1.jpg') }}" alt="Paisaje andino de Chinchero" width="800" height="800">
         <img class="carousel-img" src="{{ asset('images/portada2.jpg') }}" alt="Productos de la zona" loading="lazy" width="800" height="800">
         <img class="carousel-img" src="{{ asset('images/portada3.jpg') }}" alt="Comunidad de Chinchero" loading="lazy" width="800" height="800">
+        <img class="carousel-img" src="{{ asset('images/quinua-campo.jpg') }}" alt="Quinua de colores en campo andino" loading="lazy" width="800" height="800">
         <div class="carousel-dots">
           <button type="button" class="dot active" data-slide="0" aria-label="Foto 1"></button>
           <button type="button" class="dot" data-slide="1" aria-label="Foto 2"></button>
           <button type="button" class="dot" data-slide="2" aria-label="Foto 3"></button>
+          <button type="button" class="dot" data-slide="3" aria-label="Foto 4"></button>
         </div>
       </div>
     </div>
@@ -99,68 +102,53 @@
       </div>
     </div>
   </section>
-
-  <section class="section" id="sec-ComoFunciona" aria-labelledby="h-flow" tabindex="-1">
-    <div class="wrap">
-      <div class="section-head">
-        <h2 id="h-flow" data-i18n="flowH">Cómo funciona</h2>
-        <p data-i18n="flowP">De la chacra al comprador, en tres pasos, sin perder el control del precio.</p>
-      </div>
-      <div class="flow">
-        <div class="flow-step">
-          <div class="flow-num">1</div>
-          <h3 data-i18n="flow1T">Producción</h3>
-          <p data-i18n="flow1P">La familia cosecha o teje, y entrega al punto de acopio de su comunidad.</p>
-        </div>
-        <div class="flow-step">
-          <div class="flow-num">2</div>
-          <h3 data-i18n="flow2T">Acopio con trazabilidad</h3>
-          <p data-i18n="flow2P">El gestor comunitario registra el producto, la foto, la ubicación y el precio justo, con un código de origen.</p>
-        </div>
-        <div class="flow-step">
-          <div class="flow-num">3</div>
-          <h3 data-i18n="flow3T">Venta directa</h3>
-          <p data-i18n="flow3P">Se vende en la feria dominical, por catálogo digital, o en restaurantes aliados de la ruta turística, con pago por Yape o Plin.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
   <section class="section" id="sec-Catalogo" aria-labelledby="h-cat" tabindex="-1">
     <div class="wrap">
       <div class="section-head">
         <h2 id="h-cat" data-i18n="catH">Catálogo destacado</h2>
         <p data-i18n="catP">Una muestra de lo que ofrecen las familias de Chinchero esta semana.</p>
       </div>
-      <div class="cat-tabs" role="group" aria-label="Filtrar por categoría">
-        <button type="button" class="cat-tab" data-cat="todos" aria-pressed="true" data-i18n="catTab0">Todos</button>
-        <button type="button" class="cat-tab" data-cat="agricola" aria-pressed="false" data-i18n="catTab1">Agrícola</button>
-        <button type="button" class="cat-tab" data-cat="artesanal" aria-pressed="false" data-i18n="catTab2">Artesanal</button>
+      <div class="cat-tabs" role="search">
+        <label for="catSearch" class="sr-only" data-i18n="catSearchL">Buscar producto</label>
+        <input id="catSearch" type="search" class="cat-search" maxlength="60" autocomplete="off" placeholder="Buscar producto, productor o lugar…" data-i18n-placeholder="catSearchPh">
         <button type="button" class="cat-tab" id="btnNuevoProducto" style="margin-left:auto" data-i18n="catAddBtn">+ Agregar producto</button>
       </div>
-      <form id="formProducto" class="add-form" hidden novalidate aria-labelledby="fpTitulo">
+      <form id="formProducto" class="add-form" hidden novalidate aria-labelledby="fpTitulo" enctype="multipart/form-data">
         <h3 id="fpTitulo" data-i18n="addFormTitle">Agregar producto (para productores)</h3>
         <input type="hidden" id="fpId">
         <div class="field-row">
           <div class="field"><label for="fpNombre" data-i18n="fpNombreL">Nombre del producto</label>
-          <input id="fpNombre" name="fpNombre" type="text"   aria-describedby="fpNombre-error"><span class="field-error" id="fpNombre-error" aria-live="polite"></span></div>
-          <div class="field"><label for="fpCat" data-i18n="fpCatL">Categoría</label>
-            <select id="fpCat" name="fpCat"><option value="agricola" data-i18n="catTab1">Agrícola</option><option value="artesanal" data-i18n="catTab2">Artesanal</option></select></div>
-        </div>
-        <div class="field-row">
-          <div class="field"><label for="fpProductor" data-i18n="fpProductorL">Productor o asociación</label>
-          <input id="fpProductor" name="fpProductor" type="text"   aria-describedby="fpProductor-error"><span class="field-error" id="fpProductor-error" aria-live="polite"></span></div>
+            <input id="fpNombre" name="fpNombre" type="text" maxlength="120" required></div>
           <div class="field"><label for="fpPrecio" data-i18n="fpPrecioL">Precio (S/)</label>
-          <input id="fpPrecio" name="fpPrecio" type="number"  min="0.1" step="0.01" inputmode="decimal" aria-describedby="fpPrecio-error"><span class="field-error" id="fpPrecio-error" aria-live="polite"></span></div>
+            <input id="fpPrecio" name="fpPrecio" type="number" min="0.1" step="0.01" inputmode="decimal" required></div>
         </div>
         <div class="field-row">
           <div class="field"><label for="fpUnidad" data-i18n="fpUnidadL">Unidad de venta</label>
             <select id="fpUnidad" name="fpUnidad"><option value="kilo">Kilo</option><option value="unidad">Unidad</option><option value="arroba">Arroba</option></select></div>
-          <div class="field"><label for="fpUbicacion" data-i18n="fpUbicacionL">Ubicación / puesto</label>
-          <input id="fpUbicacion" name="fpUbicacion" type="text"   aria-describedby="fpUbicacion-error"><span class="field-error" id="fpUbicacion-error" aria-live="polite"></span></div>
+          <div class="field"><label for="fpUbicacion" data-i18n="fpUbicacionL">Lugar de entrega (referencia)</label>
+            <input id="fpUbicacion" name="fpUbicacion" type="text" maxlength="180" required></div>
         </div>
         <div class="field-row full"><div class="field"><label for="fpDesc" data-i18n="fpDescL">Descripción (opcional)</label>
           <textarea id="fpDesc" rows="2" maxlength="300"></textarea></div></div>
+        <div class="field-row full">
+          <div class="field">
+            <label for="fpFotos" data-i18n="fpFotosL">Fotos del producto (hasta 4 · JPG, PNG o WEBP · máx. 2 MB c/u)</label>
+            <input id="fpFotos" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+            <div class="foto-grid" id="fpPreview" aria-live="polite"></div>
+          </div>
+        </div>
+        <div class="field-row full">
+          <div class="field">
+            <label id="fpMapaL" data-i18n="fpMapaL">Ubicación exacta: toca el mapa para señalar dónde se entrega</label>
+            <div class="map-picker" id="fpMapa" role="application" aria-labelledby="fpMapaL" data-bounds="{{ json_encode(config('aynihub.map_bounds')) }}"></div>
+            <div class="map-actions">
+              <button type="button" class="btn btn-ghost btn-small" id="fpMiUbicacion" data-i18n="fpUsarGps">Usar mi ubicación</button>
+              <button type="button" class="btn btn-ghost btn-small" id="fpQuitarPin" data-i18n="fpQuitarPin">Quitar punto</button>
+              <span id="fpCoords" class="map-coords" aria-live="polite"></span>
+            </div>
+            <input type="hidden" id="fpLat"><input type="hidden" id="fpLng">
+          </div>
+        </div>
         <div class="form-actions">
           <button type="submit" class="btn btn-primary" data-i18n="fpGuardar">Guardar producto</button>
           <button type="button" class="btn btn-ghost" id="btnCancelarProducto" data-i18n="cancelar">Cancelar</button>
@@ -184,9 +172,10 @@
   <section class="section" id="sec-Panel" aria-labelledby="h-panel" tabindex="-1">
     <div class="wrap">
       <div class="section-head">
-        <h2 id="h-panel">Panel</h2>
+        <h2 id="h-panel">Dashboard</h2>
         <p id="panelSub"></p>
       </div>
+      <div class="form-card yape-box" id="yapeBox" hidden></div>
       <div class="panel-stats" id="panelStats" aria-live="polite"></div>
       <div class="dash-grid" id="dashCharts" aria-label="Gráficos del dashboard"></div>
       <h3 class="dash-title" id="dashTableTitle" data-i18n="pTabPedidos">Pedidos</h3>
@@ -194,13 +183,13 @@
         <div class="cat-tabs" role="group" aria-label="Secciones del panel" style="margin:0">
           <button type="button" class="cat-tab" data-ptab="pedidos" aria-pressed="true" data-i18n="pTabPedidos">Pedidos</button>
           <button type="button" class="cat-tab" data-ptab="usuarios" id="tabUsuarios" aria-pressed="false" hidden data-i18n="pTabUsuarios">Usuarios</button>
+          <button type="button" class="cat-tab" data-ptab="reportes" id="tabReportes" aria-pressed="false" hidden data-i18n="pTabReportes">Reportes</button>
         </div>
         <select id="orderFilter" aria-label="Filtrar pedidos por estado">
           <option value="" data-i18n="pAllStates">Todos los estados</option>
           <option value="pendiente" data-i18n="st_pendiente">Pendiente</option><option value="confirmado" data-i18n="st_confirmado">Confirmado</option>
           <option value="enviado" data-i18n="st_enviado">Enviado</option><option value="entregado" data-i18n="st_entregado">Entregado</option><option value="cancelado" data-i18n="st_cancelado">Cancelado</option>
         </select>
-        <a class="btn btn-ghost btn-small" href="#Catalogo" id="linkProductos" hidden data-i18n="pManageProducts">Gestionar productos</a>
       </div>
       <div class="table-wrap" id="panelTable" aria-live="polite"></div>
     </div>
@@ -272,6 +261,6 @@
 
 @php $ayniUser = auth()->check() ? auth()->user()->toPublicArray() : null; @endphp
 <script>window.AYNI_USER = {!! json_encode($ayniUser, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};</script>
-<script src="{{ asset('js/idiomas.js') }}"></script><script src="{{ asset('js/idiomasExtra.js') }}"></script><script src="{{ asset('js/idiomasPanel.js') }}"></script><script src="{{ asset('js/aynihub.js') }}"></script>
+<script src="{{ asset('js/idiomas.js') }}"></script><script src="{{ asset('js/idiomasExtra.js') }}"></script><script src="{{ asset('js/idiomasPanel.js') }}"></script><script src="{{ asset('js/idiomasProductos.js') }}"></script><script src="{{ asset('vendor/leaflet/leaflet.js') }}"></script><script src="{{ asset('js/aynihub.js') }}"></script><script src="{{ asset('js/productos.js') }}"></script><script src="{{ asset('js/yape.js') }}"></script><script src="{{ asset('js/chatbot.js') }}"></script>
 </body>
 </html>
